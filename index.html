@@ -574,7 +574,7 @@ async function fetchMedusaCatalog() {
   const limit = 100;
   for (let offset = 0; ; offset += limit) {
     const data = await fetchMedusaJson(
-      `/store/products?limit=${limit}&offset=${offset}&fields=id,title,description,external_id,categories.id,variants.sku,variants.thumbnail`
+      `/store/products?limit=${limit}&offset=${offset}&fields=id,title,description,external_id,metadata,categories.id,variants.sku,variants.thumbnail`
     );
     products.push(...(data.products || []));
     if ((data.products || []).length < limit) break;
@@ -593,7 +593,15 @@ function buildMedusaIndex(products, categories) {
     const root = cats.find((c) => !c.parent_category_id);
     const sub = root && cats.find((c) => c.parent_category_id === root.id);
     const extra = cats.find((c) => c !== root && c !== sub);
+    // צורה, צורת אבן וגודל אבן נשמרים במוצר ב-metadata.spec (מוצר עם שתי צורות = שתי רשומות "צורה")
+    const spec = Array.isArray(p.metadata?.spec) ? p.metadata.spec : [];
+    const specValues = (key) => spec.filter((s) => s?.key === key && s.value).map((s) => String(s.value));
+    const shapes = specValues("צורה");
     byFamily.set(p.external_id.toUpperCase(), {
+      shape: shapes[0] || "",
+      shape2: shapes[1] || "",
+      stoneShape: specValues("צורת אבן")[0] || "",
+      stoneSize: specValues("גודל אבן (מ\"מ)")[0] || "",
       title: p.title || "",
       description: p.description || "",
       subcategory: sub ? sub.name : "",
@@ -624,6 +632,10 @@ function attachMedusaMatches(rows, index) {
       description_free: product.description,
       subcategory_final: product.subcategory,
       subsubcategory_final: product.subsubcategory,
+      shape_he: product.shape,
+      shape2_he: product.shape2,
+      stone_shape_he: product.stoneShape,
+      stone_size: product.stoneSize,
       image_url: product.imageByStem.get(hit.stem) || null
     };
   }
@@ -741,9 +753,15 @@ async function buildWorkbook(allParsed, allErrors, translations, folderImageMap,
     "description_free",
     "medusa_exists"
   ]);
+  // עמודות שהממיר מנחש מהתיאור - אם הדגם כבר קיים במדוזה, הערך שכבר נבחר שם גובר
+  const preferMedusa = new Set(["shape_he", "stone_shape_he", "stone_size"]);
   // עמודות שנשארות ריקות למילוי ידני - אלא אם הדגם כבר קיים במדוזה, ואז ממולאות משם
   sortedParsed.forEach((row) => {
-    wsVariants.addRow(variantCols.map(([key]) => (emptyByDefault.has(key) ? (row.medusa?.[key] ?? "") : row[key] ?? "")));
+    wsVariants.addRow(variantCols.map(([key]) => {
+      if (emptyByDefault.has(key)) return row.medusa?.[key] ?? "";
+      if (preferMedusa.has(key) && row.medusa?.[key]) return row.medusa[key];
+      return row[key] ?? "";
+    }));
   });
 
   const colIdx = (key) => variantCols.findIndex((c) => c[0] === key) + 1;
