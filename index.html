@@ -574,7 +574,7 @@ async function fetchMedusaCatalog() {
   const limit = 100;
   for (let offset = 0; ; offset += limit) {
     const data = await fetchMedusaJson(
-      `/store/products?limit=${limit}&offset=${offset}&fields=id,title,description,external_id,metadata,categories.id,variants.sku,variants.thumbnail,variants.metadata`
+      `/store/products?limit=${limit}&offset=${offset}&fields=id,title,external_id,metadata,categories.id,variants.sku,variants.thumbnail,variants.metadata`
     );
     products.push(...(data.products || []));
     if ((data.products || []).length < limit) break;
@@ -604,7 +604,6 @@ function buildMedusaIndex(products, categories) {
       stoneShape: specValues("צורת אבן")[0] || "",
       stoneSize: specValues("גודל אבן (מ\"מ)")[0] || "",
       title: p.title || "",
-      description: p.description || "",
       subcategory: sub ? sub.name : "",
       subsubcategory: extra ? extra.name : "",
       imageByStem: new Map((p.variants || []).filter((v) => v.sku && v.thumbnail).map((v) => [skuImageStem(v.sku), v.thumbnail])),
@@ -630,7 +629,7 @@ function attachMedusaMatches(rows, index) {
     const hit = candidates.find((c) => index.byFamily.has(c.family));
     if (!hit) { row.medusa = null; continue; }
     const product = index.byFamily.get(hit.family);
-    // התיאור של הצבע של השורה (וריאנט לפי המק"ט שלה, אחרת לפי הקוד הישן); אין לווריאנט תיאור -> תיאור המוצר
+    // התיאור של הצבע של השורה (וריאנט לפי המק"ט שלה, אחרת לפי הקוד הישן); אין לווריאנט תיאור (למשל צבע חדש) -> ריק למילוי ידני
     const ownCode = stripStar(row.arg_code_raw);
     const itemDescription =
       product.itemDescBySku.get(ownCode) ||
@@ -639,7 +638,7 @@ function attachMedusaMatches(rows, index) {
     row.medusa = {
       medusa_exists: "כן",
       product_name: product.title,
-      description_free: itemDescription || product.description,
+      description_free: itemDescription || "",
       subcategory_final: product.subcategory,
       subsubcategory_final: product.subsubcategory,
       shape_he: product.shape,
