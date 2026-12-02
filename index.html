@@ -574,7 +574,7 @@ async function fetchMedusaCatalog() {
   const limit = 100;
   for (let offset = 0; ; offset += limit) {
     const data = await fetchMedusaJson(
-      `/store/products?limit=${limit}&offset=${offset}&fields=id,title,description,external_id,metadata,categories.id,variants.sku,variants.thumbnail`
+      `/store/products?limit=${limit}&offset=${offset}&fields=id,title,description,external_id,metadata,categories.id,variants.sku,variants.thumbnail,variants.metadata`
     );
     products.push(...(data.products || []));
     if ((data.products || []).length < limit) break;
@@ -597,6 +597,7 @@ function buildMedusaIndex(products, categories) {
     const spec = Array.isArray(p.metadata?.spec) ? p.metadata.spec : [];
     const specValues = (key) => spec.filter((s) => s?.key === key && s.value).map((s) => String(s.value));
     const shapes = specValues("צורה");
+    const variantDescs = (p.variants || []).filter((v) => v.sku && v.metadata?.item_description);
     byFamily.set(p.external_id.toUpperCase(), {
       shape: shapes[0] || "",
       shape2: shapes[1] || "",
@@ -606,7 +607,10 @@ function buildMedusaIndex(products, categories) {
       description: p.description || "",
       subcategory: sub ? sub.name : "",
       subsubcategory: extra ? extra.name : "",
-      imageByStem: new Map((p.variants || []).filter((v) => v.sku && v.thumbnail).map((v) => [skuImageStem(v.sku), v.thumbnail]))
+      imageByStem: new Map((p.variants || []).filter((v) => v.sku && v.thumbnail).map((v) => [skuImageStem(v.sku), v.thumbnail])),
+      // לכל וריאנט (צבע) יש תיאור משלו ב-metadata.item_description ("תיאור פריט") - מאותרים לפי המק"ט החדש או הקוד הישן
+      itemDescBySku: new Map(variantDescs.map((v) => [stripStar(v.sku), v.metadata.item_description])),
+      itemDescByOldSku: new Map(variantDescs.filter((v) => v.metadata.old_sku).map((v) => [stripStar(v.metadata.old_sku), v.metadata.item_description]))
     });
   }
   return { byFamily };
@@ -626,10 +630,16 @@ function attachMedusaMatches(rows, index) {
     const hit = candidates.find((c) => index.byFamily.has(c.family));
     if (!hit) { row.medusa = null; continue; }
     const product = index.byFamily.get(hit.family);
+    // התיאור של הצבע של השורה (וריאנט לפי המק"ט שלה, אחרת לפי הקוד הישן); אין לווריאנט תיאור -> תיאור המוצר
+    const ownCode = stripStar(row.arg_code_raw);
+    const itemDescription =
+      product.itemDescBySku.get(ownCode) ||
+      product.itemDescByOldSku.get(stripStar(row.old_code_raw)) ||
+      product.itemDescByOldSku.get(ownCode);
     row.medusa = {
       medusa_exists: "כן",
       product_name: product.title,
-      description_free: product.description,
+      description_free: itemDescription || product.description,
       subcategory_final: product.subcategory,
       subsubcategory_final: product.subsubcategory,
       shape_he: product.shape,
