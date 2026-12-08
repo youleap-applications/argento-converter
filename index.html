@@ -788,7 +788,8 @@ async function buildWorkbook(allParsed, allErrors, translations, folderImageMap,
   wsVariants.getColumn(colIdx("description_free")).width = 36;
   // טקסט עברי עם "14K" או מספרים: בלי כיוון מפורש Google Sheets מציג אותו משמאל לימין והמילים מתערבבות
   wsVariants.getColumn(colIdx("product_name")).alignment = { readingOrder: "rtl" };
-  wsVariants.getColumn(colIdx("description_free")).alignment = { readingOrder: "rtl" };
+  // התיאור: יישור לימין, גלישת טקסט וכיוון מימין לשמאל - נשמרים גם אחרי פתיחה ב-Google Sheets
+  wsVariants.getColumn(colIdx("description_free")).alignment = { horizontal: "right", wrapText: true, readingOrder: "rtl" };
 
   const imgColLetter = wsVariants.getColumn(colIdx("image")).letter;
   const imageStats = { fromFolder: 0, fromMedusa: 0, fromSourceFallback: 0, notFound: 0, unsupportedFormat: [] };
